@@ -192,4 +192,4 @@ A code review and an adversarial security review ran on the finished change. Eve
 Follow-ups, not done here:
 
 - `.pr-review/contract-map.md` needs entries for `plansDir`, `{{plans_dir}}`, planner and `<study_and_plan>`. That is reviewer config, which the owner decides on.
-- recovery-platform's project agents `documentation-architect`, `monetization-architect` and `product-strategy-advisor` have no `tools` line. They count as build roles and need a chunk plan for any delegation. Give them explicit read-only `tools` lines in recovery-platform.
+- recovery-platform's project agents `documentation-architect`, `monetization-architect` and `product-strategy-advisor` have no `tools` line, so they count as build roles. That is correct: they write documentation, payment code and their own memory files, so they stay gated. No change was made.
