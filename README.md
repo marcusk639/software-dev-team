@@ -38,7 +38,7 @@ GITHUB_TOKEN=… pnpm start --publish result.json --branch hco/42-export --cwd .
 | ------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `generic`           | —                   | Nothing: the stack-neutral team. The default.                                                                                                                               |
 | `recovery-platform` | —                   | Monorepo-wide rules: product data isolation through recovery-api, per-product vocabulary, PII-free logging, secrets, emulator ports, coverage ratchets, commit conventions. |
-| `regroup`           | `recovery-platform` | Specializes every role for Regroup, and adds a `web-engineer` for the Angular 9 portal.                                                                                     |
+| `regroup`           | `recovery-platform` | Specializes every role for Regroup (app, operator portal, functions), and adds a `web-engineer` for the Angular 9 website.                                                  |
 
 The profile is detected from `--cwd` when you don't name one. You can also pass your own as a module: `--profile ./team-profile.ts`.
 
