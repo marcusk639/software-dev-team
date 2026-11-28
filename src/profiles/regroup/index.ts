@@ -20,6 +20,7 @@ export const regroup: ProjectProfile = {
     "Regroup sober-living product: React Native app (also run in the browser as the operator portal), Firebase Cloud Functions + Stripe backend, Angular 9 website.",
   extends: "recovery-platform",
   detect: insideRegroup,
+  plansDir: "regroup/docs/superpowers/plans/dev-team",
   context: `### Regroup
 
 Regroup is a sober living house management platform for operators, house staff and residents (residents are called "guests" in code). Firebase projects: production \`phoenix-cleanhouse\`, staging \`regroup-e2e\`.

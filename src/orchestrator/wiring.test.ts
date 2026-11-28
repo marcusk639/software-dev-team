@@ -10,6 +10,15 @@ import { prepareRun } from "./index.js";
 
 const signal = new AbortController().signal;
 
+/** Writes a study and one chunk plan under plansDir; returns a brief that names the chunk plan. */
+function chunkPlan(cwd: string, plansDir: string): string {
+  const run = join(cwd, plansDir, "2026-11-28-wiring");
+  mkdirSync(join(run, "chunks"), { recursive: true });
+  writeFileSync(join(run, "study.md"), "# Study\n");
+  writeFileSync(join(run, "chunks", "01-wiring.md"), "# Chunk\n");
+  return `Implement ${plansDir}/2026-11-28-wiring/chunks/01-wiring.md.`;
+}
+
 function target() {
   const cwd = mkdtempSync(join(tmpdir(), "sdt-wiring-"));
   const dir = join(cwd, ".claude", "agents");
@@ -161,10 +170,11 @@ describe("runTeam wiring", () => {
 
   it("pins the models of team roles and of project agents that declare one", async () => {
     const { queryOptions } = prepareRun({ task: "t", cwd, autoApprove: true });
+    const brief = chunkPlan(cwd, "docs/dev-team");
     const delegate = (subagent_type: string, model?: string) =>
       preToolUse(queryOptions, "Agent", {
         subagent_type,
-        prompt: "p",
+        prompt: brief,
         ...(model ? { model } : {}),
       });
     assert.match(
@@ -226,10 +236,11 @@ describe("runTeam wiring", () => {
       profile,
     });
     assert.equal(queryOptions.agents?.["web-engineer"]?.model, "sonnet");
+    const brief = chunkPlan(own, profile.plansDir);
     const delegate = (model?: string) =>
       preToolUse(queryOptions, "Agent", {
         subagent_type: "web-engineer",
-        prompt: "p",
+        prompt: brief,
         ...(model ? { model } : {}),
       });
     assert.equal(await delegate(), undefined);
@@ -349,5 +360,113 @@ describe("runTeam wiring", () => {
     assert.ok(!warnings.some((w) => /stay blocked/.test(w)));
     assert.ok(warnings.some((w) => /general-purpose.*built-in/.test(w)));
     assert.ok(warnings.some((w) => /names no single directory/.test(w)));
+  });
+});
+
+describe("workflow gate wiring", () => {
+  it("refuses unplanned build work by team roles and writing project agents, and lets advisers through", async () => {
+    const own = target();
+    writeFileSync(
+      join(own, ".claude", "agents", "reader.md"),
+      "---\nname: reader\ntools: Read, Grep\n---\nbody\n",
+    );
+    const { queryOptions } = prepareRun({
+      task: "t",
+      cwd: own,
+      autoApprove: true,
+    });
+    for (const role of ["backend-engineer", "qa-tester", "loose"]) {
+      assert.match(
+        (await preToolUse(queryOptions, "Agent", {
+          subagent_type: role,
+          description: "d",
+          prompt: "Build it.",
+        })) ?? "",
+        /names no chunk plan/,
+        role,
+      );
+    }
+    for (const role of ["planner", "architect", "code-reviewer", "reader"]) {
+      assert.equal(
+        await preToolUse(queryOptions, "Agent", {
+          subagent_type: role,
+          description: "d",
+          prompt: "Look.",
+        }),
+        undefined,
+        role,
+      );
+    }
+  });
+
+  it("lets a build role work from an existing chunk plan in the profile's plans directory", async () => {
+    const own = target();
+    const run = join(own, "docs", "dev-team", "2026-11-28-x");
+    mkdirSync(join(run, "chunks"), { recursive: true });
+    writeFileSync(join(run, "study.md"), "s");
+    writeFileSync(join(run, "chunks", "01-a.md"), "c");
+    const { queryOptions } = prepareRun({
+      task: "t",
+      cwd: own,
+      autoApprove: true,
+    });
+    assert.equal(
+      await preToolUse(queryOptions, "Agent", {
+        subagent_type: "backend-engineer",
+        description: "d",
+        prompt: "Implement docs/dev-team/2026-11-28-x/chunks/01-a.md.",
+      }),
+      undefined,
+    );
+  });
+
+  it("confines planner to the plans directory and keeps others out of it", async () => {
+    const own = target();
+    const { queryOptions } = prepareRun({
+      task: "t",
+      cwd: own,
+      autoApprove: true,
+    });
+    assert.match(
+      (await preToolUse(
+        queryOptions,
+        "Write",
+        { file_path: join(own, "src", "a.ts"), content: "x" },
+        "planner",
+      )) ?? "",
+      /writes only plans/,
+    );
+    assert.match(
+      (await preToolUse(
+        queryOptions,
+        "Write",
+        {
+          file_path: join(own, "docs", "dev-team", "r", "plan.md"),
+          content: "x",
+        },
+        "backend-engineer",
+      )) ?? "",
+      /only planner may change/,
+    );
+  });
+
+  it("gates a member that declares no tools, since it inherits every tool", async () => {
+    const { genericProfile } = await import("../profiles/compose.js");
+    const profile = genericProfile();
+    const { tools: _dropped, ...rest } = profile.members["architect"]!;
+    const { queryOptions } = prepareRun({
+      task: "t",
+      cwd: target(),
+      autoApprove: true,
+      profile: { ...profile, members: { ...profile.members, architect: rest } },
+    });
+    assert.match(
+      (await preToolUse(queryOptions, "Agent", {
+        subagent_type: "architect",
+        description: "d",
+        prompt: "Look.",
+      })) ?? "",
+      /names no chunk plan/,
+    );
   });
 });

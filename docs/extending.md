@@ -31,18 +31,19 @@ Start at the top of this table and go down only when the layer above can't expre
 
 A profile turns the stack-neutral team into specialists who know one project. It is a plain object (`ProjectProfile` in `src/profiles/types.ts`):
 
-| Field                   | Meaning                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `id`                    | Used by `--profile` and `extends`.                                                                            |
-| `name`, `summary`       | Shown in prompts and by `--profiles`.                                                                         |
-| `extends`               | A parent profile's id.                                                                                        |
-| `detect(cwd)`           | Optional. True when `--cwd` is this project. Among matches, the longest chain wins.                           |
-| `root(cwd)`             | Optional. The project root; the run is refused unless `--cwd` is exactly it. Inherited.                       |
-| `context`               | Facts every agent and the manager get.                                                                        |
-| `routing`               | Rules the manager applies over its general routing.                                                           |
-| `allow`                 | Pre-approved permission rules for the project's own commands ([§6](#6-pre-approving-a-projects-commands)).    |
-| `shadowedProjectAgents` | Project agents known to share a team role's name. Their rejection becomes a notice, not a `--strict` warning. |
-| `roles`                 | Per-role overlays, keyed by role name.                                                                        |
+| Field                   | Meaning                                                                                                                                                                                                                                     |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | Used by `--profile` and `extends`.                                                                                                                                                                                                          |
+| `name`, `summary`       | Shown in prompts and by `--profiles`.                                                                                                                                                                                                       |
+| `extends`               | A parent profile's id.                                                                                                                                                                                                                      |
+| `detect(cwd)`           | Optional. True when `--cwd` is this project. Among matches, the longest chain wins.                                                                                                                                                         |
+| `root(cwd)`             | Optional. The project root; the run is refused unless `--cwd` is exactly it. Inherited.                                                                                                                                                     |
+| `context`               | Facts every agent and the manager get.                                                                                                                                                                                                      |
+| `routing`               | Rules the manager applies over its general routing.                                                                                                                                                                                         |
+| `allow`                 | Pre-approved permission rules for the project's own commands ([§6](#6-pre-approving-a-projects-commands)).                                                                                                                                  |
+| `shadowedProjectAgents` | Project agents known to share a team role's name. Their rejection becomes a notice, not a `--strict` warning.                                                                                                                               |
+| `plansDir`              | Where planner writes each run's study and plans, relative to the project root. The most specific profile's value wins; default `docs/dev-team`. Composition rejects an empty value, an absolute path, `.`, `..` or an escape from the root. |
+| `roles`                 | Per-role overlays, keyed by role name.                                                                                                                                                                                                      |
 
 A role overlay (`RoleOverlay`):
 
@@ -67,6 +68,7 @@ interface RoleOverlay {
 - Scalars (`enabled`, `description`, `model`, `tools`, `maxTurns`, `identity`, `core`, `outputFormat`) are overridden by the child.
 - `expertise`, `standards`, `context` and `routing` accumulate parent-first, so a product profile adds to its platform profile instead of repeating it.
 - `allow` and `shadowedProjectAgents` accumulate too, de-duplicated.
+- `plansDir` takes the most specific value, normalized. `ResolvedProfile.plansDir` is always set, to `docs/dev-team` when no profile sets it.
 
 `core` can't be set on a role whose prompt has no `<standards>`, which rules out qa-tester and code-reviewer.
 
@@ -157,6 +159,10 @@ roles: {
 
 **Tests.** `profiles/profiles.test.ts` covers the required fields, reserved names and the turn-cap default. `orchestrator/wiring.test.ts` covers delegation to a profile role with its model pinned.
 
+**Build roles and the workflow gate.** A role whose tools include Write, Edit, MultiEdit or NotebookEdit is a build role. The manager can delegate to it only with a chunk plan in the brief, which the workflow gate (`src/workflow-gate.ts`) checks on disk. A role with no write tool is never gated. So a profile role that only reviews or analyzes should list read-only tools, and one that changes code should list the write tools it needs. The same rule applies to a project's own agents ([usage.md §10](usage.md#10-the-projects-own-agents)).
+
+**planner can't be disabled.** Every run starts with its codebase study and chunk plans, and the workflow gate refuses build work without them, so `composeProfile` throws on a profile that sets `planner` to `enabled: false`. Specialize planner with an overlay instead (Regroup's is in `src/profiles/regroup/product.ts`).
+
 ## 4. Adding a built-in role
 
 A built-in role is part of every project's team, so add one only when the role makes sense everywhere.
@@ -181,7 +187,7 @@ A built-in role is part of every project's team, so add one only when the role m
 
 **Tests that will fail until you update them:**
 
-- `profiles/profiles.test.ts` asserts the regroup team's exact size (12 today). This fails for any new role.
+- `profiles/profiles.test.ts` asserts the regroup team's exact size (13 today). This fails for any new role.
 - `team.test.ts` "role tool sets" lists the roles that can write, and special-cases code-reviewer. It fails for a new `implementer()` or `reviewer()` role; an `advisory()` role passes.
 - `team.test.ts` "prompt structure" fails if the prompt doesn't start with `<role>`, or lacks `<output_format>` or `<verification>`.
 
@@ -206,6 +212,8 @@ A built-in role is part of every project's team, so add one only when the role m
 
 - `team.test.ts` pins the exact tool arrays.
 - `permissions.test.ts` and `orchestrator/wiring.test.ts` pin what the manager may use.
+
+A role with a `WRITE_TOOLS` member is a build role for the workflow gate, so changing its tools also changes whether its delegations need a chunk plan. `workflow-gate.test.ts` and `orchestrator/wiring.test.ts` cover that.
 
 ## 6. Pre-approving a project's commands
 
@@ -234,12 +242,13 @@ The safety rules are the most sensitive code in the repository. Every change nee
 
 **Where it goes:**
 
-| To refuse                       | Add to                                                                                                                                                                                          |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A Bash command                  | `HARD_DENY` in `src/permissions/shell.ts`: `{ pattern, why, normalizedOnly? }`. It is matched against every spelling of the command (`spellings()`). Release commands go in `RELEASE_COMMANDS`. |
-| Reading a secret                | `SECRET_PATH` / `SECRET_IN_TEXT` in `src/permissions/paths.ts`, and the shell's `ENV_DUMP` / `SECRET_COMMANDS`                                                                                  |
-| A file-tool write to a path     | `PROTECTED_WRITE` or `OUTSIDE_RUN_WRITE` in `src/permissions/paths.ts`, mirrored for the shell in `CONFIG_MENTION` (shell.ts) and `PROTECTED_FAMILIES` (paths.ts)                               |
-| Anything else about a tool call | `denyReason` in `src/permissions.ts`                                                                                                                                                            |
+| To refuse                                                                    | Add to                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Bash command                                                               | `HARD_DENY` in `src/permissions/shell.ts`: `{ pattern, why, normalizedOnly? }`. It is matched against every spelling of the command (`spellings()`). Release commands go in `RELEASE_COMMANDS`. |
+| Reading a secret                                                             | `SECRET_PATH` / `SECRET_IN_TEXT` in `src/permissions/paths.ts`, and the shell's `ENV_DUMP` / `SECRET_COMMANDS`                                                                                  |
+| A file-tool write to a path                                                  | `PROTECTED_WRITE` or `OUTSIDE_RUN_WRITE` in `src/permissions/paths.ts`, mirrored for the shell in `CONFIG_MENTION` (shell.ts) and `PROTECTED_FAMILIES` (paths.ts)                               |
+| A delegation to a build role, or a file-tool write under the plans directory | `src/workflow-gate.ts` (G1–G3), with its wiring in `prepareRun`                                                                                                                                 |
+| Anything else about a tool call                                              | `denyReason` in `src/permissions.ts`                                                                                                                                                            |
 
 **Then:**
 

@@ -39,12 +39,12 @@ pnpm start --cwd ../recovery-platform --profile regroup "Add a CSV export of pay
 ```
 
 1. The CLI resolves the profile and prints it to stderr, e.g. `profile recovery-platform → regroup  (Regroup (Recovery Platform))`.
-2. The Engineering Manager reads the task, plans, and delegates to specialists. Tests come first: qa-tester writes failing acceptance tests before an engineer starts, and no other role can edit them with file tools.
+2. The Engineering Manager reads the task and has planner study the codebase: its rules, conventions, tests and commands, written to `study.md`. Then planner writes the task as a plan in chunks, and only then does build work start. For each chunk, qa-tester writes failing acceptance tests before an engineer starts, and no other role can edit them with file tools.
 3. Each tool call appears as it happens (`▸ Bash npm --prefix recovery-api test`). Without `--yes`, calls that need approval ask you on the terminal.
 4. The manager ends with its report: **Outcome** (`done`, `partial`, `blocked` or `needs-decision`), what changed, the evidence, decisions, follow-ups, a suggested commit message, and any question.
-5. The CLI prints what actually ran (the ledger), the acceptance tests qa-tester wrote, any warnings, and the session id.
+5. The CLI prints what actually ran (the ledger), the acceptance tests qa-tester wrote, the plans planner wrote, any warnings, and the session id.
 
-The team leaves its changes **uncommitted** in `--cwd`. Review them like any other change, then commit them yourself or with [`--publish`](#11-committing-and-pushing-a-run---publish).
+The team leaves its changes **uncommitted** in `--cwd`, and the run's plan folder beside them: `<plansDir>/<YYYY-MM-DD>-<slug>/`, holding `study.md`, `plan.md` and `chunks/NN-<name>.md`. The plans directory is `docs/dev-team/` unless the profile sets `plansDir` (regroup uses `regroup/docs/superpowers/plans/dev-team`). Review the plan folder with the code, since it is the record of what the team meant to do. Then commit both yourself or with [`--publish`](#11-committing-and-pushing-a-run---publish), or delete the plan folder if you don't want it in history.
 
 To see the team before running it:
 
@@ -81,6 +81,7 @@ pnpm start --cwd ../recovery-platform/regroup "…"             # refused, with 
 
 | Role                                                                              | Specialty                                                                                                                                                                                                                                                                                               |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| planner                                                                           | Studies the Regroup monorepo (its CLAUDE.md files, rules, deploy order) and writes the chunk plans. Its verification commands are the ratchet-safe set: `typecheck:ratchet`, never plain `typecheck`, which fails on the pinned baseline errors                                                         |
 | frontend-engineer                                                                 | React Native 0.88 / React 19 app and the operator portal that runs it in the browser: TypeScript, Redux Toolkit 2 vs. React Query 5 state placement, UI component design, React Navigation 7, @react-native-firebase 26 (modular), Stripe PaymentSheet for rent, Formik/Yup, RN Testing Library, Vitest |
 | mobile-developer                                                                  | Native layer: iOS/Android build config, CocoaPods, native modules, permissions, FCM and react-native-notify-kit push, patch-package, privacy manifest, release config                                                                                                                                   |
 | web-engineer                                                                      | Angular 9 + Universal SSR website: plan checkout, account pages, app-link files, ngx-stripe, Karma/TSLint                                                                                                                                                                                               |
@@ -105,7 +106,7 @@ pnpm start --cwd ../recovery-platform/regroup "…"             # refused, with 
 
 The safety hook runs in every mode and inside every specialist. No allow rule unlocks what it blocks: destructive commands, deploys, pushes and pull-request changes, reading secrets, and writing outside the project or to protected paths. [security.md](security.md) lists what it covers and its known limits.
 
-**Limits.** `--max-turns <n>` caps the manager's turns (default 60); each specialist has its own cap (30 for advisory roles, 60 for implementers). `--max-budget <usd>` stops the run once its estimated cost, specialists included, passes the amount. There is no default budget, so set one for unattended runs.
+**Limits.** `--max-turns <n>` caps the manager's turns (default 60); each specialist has its own cap (30 for advisory roles, 60 for implementers and planner). `--max-budget <usd>` stops the run once its estimated cost, specialists included, passes the amount. There is no default budget, so set one for unattended runs.
 
 ## 5. What a run prints
 
@@ -123,9 +124,10 @@ After the run, the CLI adds:
 
 1. **What actually ran in this run**: the ledger. Every command and file change, with its outcome (`ok`, `failed`, `started` (left in the background), `blocked`, `refused` or `unfinished`), so you can check the report's claims against it. Successful reads aren't listed.
 2. **Acceptance tests qa-tester wrote**: the test files only qa-tester could edit with file tools.
-3. **Configuration warnings** (stderr): rejected project agents, allow rules with no effect, and similar.
-4. **A warning** (stderr) when the ledger records calls to check (failed, blocked, refused, background or unfinished), when the ledger missed events, or when the run started with configuration warnings. It is printed with or without `--strict`.
-5. **`Session: <id>`** and how to resume it, also when the run failed.
+3. **Plans the planner wrote** (stdout, only when there are some): the study and plan files planner wrote under the plans directory. No other role could edit them with file tools.
+4. **Configuration warnings** (stderr): rejected project agents, allow rules with no effect, and similar.
+5. **A warning** (stderr) when the ledger records calls to check (failed, blocked, refused, background or unfinished), when the ledger missed events, or when the run started with configuration warnings. It is printed with or without `--strict`.
+6. **`Session: <id>`** and how to resume it, also when the run failed.
 
 The profile line, warnings and approval prompts always go to stderr.
 
@@ -139,7 +141,7 @@ pnpm start --resume <session-id> --cwd ../recovery-platform --profile regroup "U
 
 Use the same `--cwd` and `--profile` as the first run. Nothing checks this for you. A resumed run resolves the profile again and starts a fresh turn budget.
 
-The harness's own state doesn't carry over. The ledger and the acceptance-test lock live in the process, so a resumed run doesn't lock the tests qa-tester wrote before. Its `ledger` and `acceptance_tests` also cover only the resumed part.
+The harness's own state doesn't carry over. The ledger and the acceptance-test lock live in the process, so a resumed run doesn't lock the tests qa-tester wrote before. The plan lock is in-process too, so the plans written before aren't locked either. Its `ledger`, `acceptance_tests` and `plans` also cover only the resumed part. The workflow gate still checks the plan files on disk, so a resumed run can build from a chunk plan an earlier run wrote.
 
 ## 7. JSON output and exit codes
 
@@ -157,7 +159,7 @@ The object has the fields `claude -p --output-format json` reports (`type`, `sub
 - `exit_code`, `strict`, `needs_check` and `warning`;
 - `warnings` and `notices`;
 - the `ledger` and `ledger_faults`;
-- `changed_files` and `acceptance_tests`;
+- `changed_files`, `acceptance_tests` and `plans` (the study and plan files planner wrote; always present, `[]` when there are none, and on a startup error);
 - the suggested `commit_message`.
 
 The full field reference is [deployment.md §6](deployment.md#6-the-result-contract).
@@ -245,7 +247,7 @@ Every role also has `project` when its profile adds material. A profile that set
 - **Missing sections:** a section the prompt doesn't have is refused, with the list of sections it does have.
 - **Stray closing tags:** a replacement that contains its own closing tag is refused.
 - **Ignored files:** dotfiles, `README.md` and subdirectories.
-- **`{{roster}}`:** a replacement of the manager's prompt, or of its `<team>` section, must keep it. In manager section overrides, `{{roster}}` is the only placeholder filled; other braces stay literal.
+- **`{{roster}}`:** a replacement of the manager's prompt, or of its `<team>` section, must keep it. In manager section overrides, `{{roster}}` and `{{plans_dir}}` (the profile's `plansDir`) are the only placeholders filled; other braces stay literal.
 
 ## 10. The project's own agents
 
@@ -262,6 +264,8 @@ An agent named like a team role is skipped too, and the team's own definition is
 
 Warnings count for `--strict`; notices don't. `--roles` lists the accepted agents and prints the rest. A single unreadable agent file is a warning, but an unreadable `.claude/agents` directory stops the run (exit 2).
 
+A project agent that is accepted but has no `tools` line inherits every tool, so it counts as a build role. The workflow gate refuses a delegation to it until a chunk plan exists ([§14](#14-troubleshooting)). To use an agent as read-only, list its tools explicitly, all on the `tools:` line (`tools: Read, Grep, Glob`) or as a plain `- Read` list right under it, using only read-only tools (Read, Grep, Glob, LS, WebSearch, WebFetch, Bash, BashOutput, TodoWrite, NotebookRead). Any other form (a wrapped value, a comment or blank line inside the list, an unknown tool) counts as a build role.
+
 ## 11. Committing and pushing a run: `--publish`
 
 `--publish` turns a finished `--output json` run into a branch on GitHub, with no model involved:
@@ -274,7 +278,7 @@ What it does:
 
 1. **It checks that the run should be published.** Only `done` runs are published; add `--include-partial` for `partial`. A failed run, any other outcome, or no changes is skipped (exit 4).
 2. **It refuses unsafe targets.** It never publishes to `main`, `master` or the remote's default branch (read from the local `refs/remotes/<remote>/HEAD`; when that ref is missing, only `main` and `master` are guarded), refuses a branch name git wouldn't accept, and won't commit any file that looks like it holds secrets.
-3. **It commits.** Every uncommitted change in the repository is committed on `--branch`. That includes files outside `--cwd`, and edits made before the run, not only `team.changed_files`. Start from a clean checkout. The one-line subject is `--message <text>`, else `team.commit_message`, else `chore: changes from software-dev-team run <session>`. The body names the session, the outcome and the acceptance tests.
+3. **It commits.** Every uncommitted change in the repository is committed on `--branch`. That includes files outside `--cwd`, and edits made before the run, not only `team.changed_files`. It includes the run's plan folder, so the study and chunk plans are committed with the code. Start from a clean checkout. The one-line subject is `--message <text>`, else `team.commit_message`, else `chore: changes from software-dev-team run <session>`. The body names the session, the outcome and the acceptance tests.
 4. **It runs the repository's own commit and pre-push hooks.** So its gates apply, but the hooks never see the token. If a hook rejects the commit or push, nothing is pushed.
 5. **It pushes.** `HEAD` goes to `refs/heads/<branch>` on `--remote` (default `origin`), never with force.
 
@@ -331,18 +335,22 @@ The whole environment is passed to the SDK, plus `CLAUDE_AGENT_SDK_DISABLE_BUILT
 
 ## 14. Troubleshooting
 
-| Symptom                                                             | Cause and fix                                                                                                                                          |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The help prints and nothing runs                                    | No task was given. Pass task text or `--file`.                                                                                                         |
-| `Unknown option: -…` for your task                                  | The task text starts with `-`. Use `--file`.                                                                                                           |
-| `<flag> requires a value`                                           | The value is missing or starts with `-`.                                                                                                               |
-| `No TTY available for approval prompts`                             | A non-interactive shell without `--yes`. Add `--yes`, or run in a terminal.                                                                            |
-| `Profile "regroup" gives paths relative to the project root …`      | `--cwd` is inside a product directory. Use the `--cwd <root> --profile <id>` it prints.                                                                |
-| `… does not match a prompt. Name it <name>.md …`                    | A `.claude/dev-team/` file with an unknown name. Rename it to one of the names listed.                                                                 |
-| `… has no <x> section to replace`                                   | That role's prompt has no such section, or a profile `core` removed `<workflow>`. See [§9](#9-customizing-the-team-for-a-project).                     |
-| `The orchestrator prompt must include {{roster}}`                   | A manager replacement dropped the placeholder.                                                                                                         |
-| `Allow rule … would grant every … call` / `… can never take effect` | An `--allow` rule the validator rejects ([§8](#8-pre-approving-commands---allow)).                                                                     |
-| `Blocked by the team's safety policy (…)` in the trace              | A call the safety layer refuses whatever the rules say. The manager reports it for you to run yourself if it's needed.                                 |
-| A command you expected to run is refused under `--yes`              | No allow rule names it. Add an exact `--allow` rule, or a profile `allow` entry ([extending.md §6](extending.md#6-pre-approving-a-projects-commands)). |
-| Exit 3 with `--strict`                                              | Read the warning and the ledger: a call failed, was blocked or refused, ran in the background, or never finished; or configuration was rejected.       |
-| A startup error with no detail                                      | Re-run with `DEBUG=1` for the stack trace (configuration errors raised while preparing the run).                                                       |
+| Symptom                                                             | Cause and fix                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The help prints and nothing runs                                    | No task was given. Pass task text or `--file`.                                                                                                                                                                                                                                                                                                                                             |
+| `Unknown option: -…` for your task                                  | The task text starts with `-`. Use `--file`.                                                                                                                                                                                                                                                                                                                                               |
+| `<flag> requires a value`                                           | The value is missing or starts with `-`.                                                                                                                                                                                                                                                                                                                                                   |
+| `No TTY available for approval prompts`                             | A non-interactive shell without `--yes`. Add `--yes`, or run in a terminal.                                                                                                                                                                                                                                                                                                                |
+| `Profile "regroup" gives paths relative to the project root …`      | `--cwd` is inside a product directory. Use the `--cwd <root> --profile <id>` it prints.                                                                                                                                                                                                                                                                                                    |
+| `… does not match a prompt. Name it <name>.md …`                    | A `.claude/dev-team/` file with an unknown name. Rename it to one of the names listed.                                                                                                                                                                                                                                                                                                     |
+| `… has no <x> section to replace`                                   | That role's prompt has no such section, or a profile `core` removed `<workflow>`. See [§9](#9-customizing-the-team-for-a-project).                                                                                                                                                                                                                                                         |
+| `The orchestrator prompt must include {{roster}}`                   | A manager replacement dropped the placeholder.                                                                                                                                                                                                                                                                                                                                             |
+| `Allow rule … would grant every … call` / `… can never take effect` | An `--allow` rule the validator rejects ([§8](#8-pre-approving-commands---allow)).                                                                                                                                                                                                                                                                                                         |
+| `Blocked by the team's safety policy (…)` in the trace              | A call the safety layer refuses whatever the rules say. The manager reports it for you to run yourself if it's needed.                                                                                                                                                                                                                                                                     |
+| A command you expected to run is refused under `--yes`              | No allow rule names it. Add an exact `--allow` rule, or a profile `allow` entry ([extending.md §6](extending.md#6-pre-approving-a-projects-commands)).                                                                                                                                                                                                                                     |
+| Exit 3 with `--strict`                                              | Read the warning and the ledger: a call failed, was blocked or refused, ran in the background, or never finished; or configuration was rejected.                                                                                                                                                                                                                                           |
+| `Refused: The brief names no chunk plan the gate can find …`        | A build role (one that can write files) was delegated without a chunk plan path in its brief, or with one outside the plans directory. The message lists any paths it saw. Planner hasn't planned this change yet, or the brief left the path out. Have planner write `study.md` and the chunk plans, then brief the role with the chunk plan's path. A trivial change is still one chunk. |
+| `… does not exist` / `… has no study.md` (refused delegation)       | The brief names a chunk plan that isn't on disk, or the run folder has no `study.md`. Check the run folder and the `chunks/NN-<name>.md` name, then have planner write what is missing.                                                                                                                                                                                                    |
+| `… is a plan; only planner may change files under <plansDir>/`      | A role other than planner tried a file-tool write inside the plans directory. The plans are locked. An engineer whose plan is wrong reports a plan gap, and the manager sends it back to planner.                                                                                                                                                                                          |
+| `planner writes only plans, under <plansDir>/`                      | planner tried to write outside its plans directory. The gate refuses the write and the ledger records it as blocked. planner writes plans only; the engineers change the code, from its chunk plans.                                                                                                                                                                                       |
+| A startup error with no detail                                      | Re-run with `DEBUG=1` for the stack trace (configuration errors raised while preparing the run).                                                                                                                                                                                                                                                                                           |

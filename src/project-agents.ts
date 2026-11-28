@@ -28,9 +28,71 @@ export interface ProjectAgent {
   readonly name: string;
   /** The model its frontmatter sets; the manager may not override it. */
   readonly model?: string | undefined;
+  /**
+   * Set when its `tools` list names no file-writing tool. An agent with no
+   * `tools` line inherits every tool, so it can write; the workflow gate
+   * treats any agent without this flag as a build role.
+   */
+  readonly readOnly?: true;
 }
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
+/**
+ * Tools that read, search or run shell commands but have no file-writing
+ * path of their own. Bash can write through the shell; like the reviewer
+ * role, an agent limited to these is not a build role (the workflow gate and
+ * the test lock guard the file tools, see docs/security.md).
+ */
+const READ_ONLY_TOOLS = new Set([
+  "Read",
+  "Grep",
+  "Glob",
+  "LS",
+  "WebSearch",
+  "WebFetch",
+  "Bash",
+  "BashOutput",
+  "TodoWrite",
+  "NotebookRead",
+]);
+const TOP_LEVEL_KEY = /^[A-Za-z_][\w-]*\s*:/;
+const unquote = (name: string) => name.trim().replace(/^(["'])(.*)\1$/, "$2");
+
+/**
+ * True only when the `tools` value is unambiguous and names read-only tools
+ * alone: one `tools:` key, either inline on its line (`Read, Grep` or
+ * `[Read, Grep]`) or a contiguous `- X` list right under it, followed by the
+ * next key or the end. Anything else (a wrapped or multi-line value, a
+ * comment or blank line inside the list, an escape, an unknown tool, a
+ * duplicate key) counts as able to write: the safe answer for a gate.
+ */
+function isReadOnly(frontmatter: string): boolean {
+  const lines = frontmatter.split(/\r?\n/);
+  const keys = lines.flatMap((line, i) => (/^tools\s*:/.test(line) ? [i] : []));
+  if (keys.length !== 1) return false;
+  const at = keys[0]!;
+  const inline = lines[at]!.replace(/^tools\s*:/, "")
+    .replace(/\s+#.*$/, "")
+    .trim();
+  let names: string[];
+  let next = at + 1;
+  if (inline !== "") {
+    const items = inline.replace(/^\[(.*)\]$/, "$1");
+    if (/[[\]]/.test(items)) return false;
+    names = items.split(",");
+  } else {
+    names = [];
+    while (next < lines.length && /^\s*-\s/.test(lines[next]!)) {
+      names.push(lines[next]!.replace(/^\s*-\s*/, "").replace(/\s+#.*$/, ""));
+      next++;
+    }
+  }
+  if (next < lines.length && !TOP_LEVEL_KEY.test(lines[next]!)) return false;
+  return (
+    names.length > 0 &&
+    names.every((name) => READ_ONLY_TOOLS.has(unquote(name)))
+  );
+}
 const field = (name: string) =>
   new RegExp(`^${name}:\\s*["']?([^"'\\r\\n#]+?)["']?\\s*(#.*)?$`, "m");
 const NAME = field("name");
@@ -132,7 +194,9 @@ export function loadProjectAgents(
       continue;
     }
     if (RESERVED_NAMES.includes(key)) {
-      skip(`"${name}" is reserved: the ledger uses it for the manager's own calls and for calls it never saw start.`);
+      skip(
+        `"${name}" is reserved: the ledger uses it for the manager's own calls and for calls it never saw start.`,
+      );
       continue;
     }
     if (roles.has(key)) {
@@ -150,7 +214,11 @@ export function loadProjectAgents(
     }
     seen.add(key);
     const model = MODEL.exec(frontmatter)?.[1]?.trim();
-    agents.push(model ? { name, model } : { name });
+    agents.push({
+      name,
+      ...(model ? { model } : {}),
+      ...(isReadOnly(frontmatter) ? { readOnly: true as const } : {}),
+    });
   }
   return { agents, warnings, notices };
 }

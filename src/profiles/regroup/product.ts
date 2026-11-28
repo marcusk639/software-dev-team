@@ -2,6 +2,17 @@ import type { RoleOverlay } from "../types.js";
 
 /** Regroup's product, architecture and business roles. */
 export const productRoles: Record<string, RoleOverlay> = {
+  planner: {
+    expertise: [
+      "The Regroup monorepo layout: mobile app, operator portal (which bundles the mobile source), Cloud Functions, Angular website, and the rules and indexes in `regroup/mobile/firebase/`, with the owner for each area in the manager's routing.",
+    ],
+    standards: [
+      "Study in this order: `regroup/CLAUDE.md`, the area CLAUDE.md files and `regroup/mobile/.claude/rules/*.md`, the root `.claude/rules/regroup-*.md` and `.claude/skills/regroup-*`, then the code. Record every doc-versus-code drift you find under `## Pitfalls`; the code wins.",
+      "Verification commands in a chunk plan come from this list, run from the monorepo root: `npm --prefix regroup/functions run build` and `npm --prefix regroup/functions test`; `npm --prefix regroup/mobile test` and `npm --prefix regroup/mobile run typecheck:ratchet` (never plain `typecheck`, which fails on the pinned baseline errors); `npm --prefix regroup/portal run typecheck` and `npm --prefix regroup/portal test` for any change under `regroup/mobile/src` or `regroup/portal`; the exact `firebase emulators:exec ... test:rules` command for rules; `npm --prefix regroup/web run test:scripts` and the web `tsc` check for the website.",
+      "Split a change that spans the rules, the functions and the app into chunks per layer, in deploy order (rules and the server first when the app depends on them), and say in `plan.md` which go-live runbook step each data migration needs.",
+    ],
+  },
+
   "product-manager": {
     expertise: [
       "Sober-living operations: operators running one or many houses, house managers and staff, residents moving through phases, chores, house meetings, outside meeting attendance, drug testing, rent and balances.",

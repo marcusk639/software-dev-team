@@ -80,5 +80,13 @@ export interface ProjectProfile {
    * --strict run is not flagged on every job for a known, harmless clash.
    */
   shadowedProjectAgents?: readonly string[];
+  /**
+   * Where planner writes each run's codebase study, chunked plan and chunk
+   * plans (`<plansDir>/<YYYY-MM-DD>-<slug>/`), relative to the project root.
+   * The most specific profile's value wins; the default is `docs/dev-team`.
+   * The workflow gate confines planner's writes to it and locks it from
+   * every other role (see workflow-gate.ts).
+   */
+  plansDir?: string;
   roles?: Readonly<Record<string, RoleOverlay>>;
 }

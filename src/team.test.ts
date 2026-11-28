@@ -37,7 +37,7 @@ describe("loadOrchestratorPrompt", () => {
         ],
       ]),
     );
-    assert.match(prompt, /^Our manager\.\n- product-manager: /);
+    assert.match(prompt, /^Our manager\.\n- planner: /);
     assert.match(prompt, /## Instructions from this project\n\nShip small\.$/);
   });
 
@@ -63,7 +63,7 @@ describe("loadOrchestratorPrompt", () => {
       ]),
     );
     assert.match(prompt, /<quality_bar>\nTemplates use \{\{ name \}\} and \{\{x\}\}; a lone \}\} too\.\n<\/quality_bar>/);
-    assert.match(prompt, /<team>\nOur team:\n- product-manager: /);
+    assert.match(prompt, /<team>\nOur team:\n- planner: /);
   });
 
   it("still rejects a section override that drops the roster", () => {
@@ -232,6 +232,9 @@ describe("role tool sets", () => {
       if (role === "code-reviewer") {
         assert.deepEqual(tools, ["Read", "Grep", "Glob", "Bash"], role);
         assert.equal(team[role].maxTurns, 60, role);
+      } else if (role === "planner") {
+        assert.deepEqual(tools, ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Write", "Edit"], role);
+        assert.equal(team[role].maxTurns, 60, role);
       } else if (writers.includes(role)) {
         assert.deepEqual(tools, ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Write", "Edit", "Bash"], role);
         assert.equal(team[role].maxTurns, 60, role);
@@ -281,5 +284,61 @@ describe("prompts explain approvable out-of-project reads (I8)", () => {
 
   it("tells specialists", () => {
     assert.match(loadTeam()["qa-tester"].prompt, READS);
+  });
+});
+
+describe("planner", () => {
+  it("is first on the team, on the frontier tier, and writes files but runs nothing", () => {
+    assert.equal(ROLES[0], "planner");
+    const planner = loadTeam()["planner"];
+    assert.equal(planner.model, "opus");
+    for (const tool of ["Read", "Grep", "Glob", "Write", "Edit"]) {
+      assert.ok(planner.tools?.includes(tool), `planner needs ${tool}`);
+    }
+    for (const tool of ["Bash", "NotebookEdit"]) {
+      assert.ok(
+        !planner.tools?.includes(tool),
+        `planner must not have ${tool}`,
+      );
+    }
+  });
+
+  it("has a study mode and a planning mode, with the chunk plan template", () => {
+    const prompt = loadTeam()["planner"].prompt;
+    for (const required of [
+      "role",
+      "study",
+      "planning",
+      "output_format",
+      "verification",
+    ]) {
+      assert.ok(
+        promptSections(prompt).includes(required),
+        `planner lacks <${required}>`,
+      );
+    }
+    assert.match(prompt, /study\.md/);
+    assert.match(prompt, /plan\.md/);
+    assert.match(prompt, /chunks\/NN-<name>\.md/);
+    for (const heading of [
+      "Goal",
+      "Files",
+      "Steps",
+      "Tests first",
+      "Conventions",
+      "Verification",
+      "Done when",
+      "Out of scope",
+    ]) {
+      assert.match(
+        prompt,
+        new RegExp(`## ${heading}`),
+        `chunk template lacks ## ${heading}`,
+      );
+    }
+  });
+
+  it("is on the manager's roster", () => {
+    assert.match(loadOrchestratorPrompt(), /- planner: /);
   });
 });

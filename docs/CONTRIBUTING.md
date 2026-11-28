@@ -39,7 +39,7 @@ src/
   agents/team/prompt.md     conventions every specialist shares
   profiles/                 profile types, composition, registry, built-in profiles
   permissions.ts, permissions/   the safety policy and hook
-  ledger.ts, test-authorship.ts, outcome.ts, report.ts   evidence and results
+  ledger.ts, test-authorship.ts, workflow-gate.ts, outcome.ts, report.ts   evidence, locks and results
   publish.ts                the commit-and-push step
 plugin/                     the team's Claude Code plugin (skills)
 scripts/                    live checks that need a model

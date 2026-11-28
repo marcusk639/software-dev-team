@@ -10,6 +10,8 @@ import {
 } from "../permissions.js";
 import { loadProjectAgents } from "../project-agents.js";
 import { createTestAuthorship } from "../test-authorship.js";
+import { isOneOf, WRITE_TOOLS } from "../tools.js";
+import { createWorkflowGate, PLANNER } from "../workflow-gate.js";
 import {
   EMPTY_SUMMARY,
   finishSummary,
@@ -39,6 +41,8 @@ export function promptNames(
 }
 
 const ROSTER = "{{roster}}";
+/** The profile's plans directory, where the manager tells planner to write each run's folder. */
+const PLANS_DIR = "{{plans_dir}}";
 
 /**
  * The profile's project context and routing rules for the manager, as
@@ -86,10 +90,10 @@ export function loadOrchestratorPrompt(
     Object.fromEntries(
       Object.entries(custom.sections).map(([name, text]) => [
         name,
-        text.split(ROSTER).join(roster),
+        text.split(ROSTER).join(roster).split(PLANS_DIR).join(profile.plansDir),
       ]),
     );
-  const rendered = renderPrompt(base, { roster });
+  const rendered = renderPrompt(base, { roster, plans_dir: profile.plansDir });
   const project = custom?.replace ? "" : projectSections(profile);
   const body = customizeBody(
     project ? `${rendered}\n\n${project}` : rendered,
@@ -143,6 +147,8 @@ export interface RunSummary extends Summary {
   notices: readonly string[];
   /** The test files qa-tester wrote: the run's acceptance tests, which no other role could edit. */
   acceptanceTests: readonly string[];
+  /** The study and plan files planner wrote, which no other role could edit. */
+  plans: readonly string[];
 }
 
 /**
@@ -154,6 +160,8 @@ export function prepareRun(options: RunOptions): {
   queryOptions: Options;
   ledger: ReturnType<typeof createLedger>;
   authorship: ReturnType<typeof createTestAuthorship>;
+  /** The study → plan → chunk gate (workflow-gate.ts). */
+  workflow: ReturnType<typeof createWorkflowGate>;
   /** Configuration problems that change what the team can do; --strict counts them. */
   warnings: string[];
   /** Information only (see AllowRules.notices); --strict ignores these. */
@@ -197,10 +205,28 @@ export function prepareRun(options: RunOptions): {
     cwd: policy.cwd,
     onDeny: ledger.block,
   });
-  const customizations = loadCustomizations(
-    options.cwd,
-    promptNames(profile),
-  );
+  // A build role is anyone who can write files, bar planner: their
+  // delegations need a study and a chunk plan (workflow-gate.ts).
+  // composeProfile refuses a profile without planner, so the gate is always on.
+  const workflow = createWorkflowGate({
+    cwd: policy.cwd,
+    plansDir: profile.plansDir,
+    buildRoles: [
+      ...roles.filter(
+        (role) =>
+          role !== PLANNER &&
+          (profile.members[role]!.tools?.some((tool) =>
+            isOneOf(WRITE_TOOLS, tool),
+          ) ??
+            true),
+      ),
+      ...project.agents
+        .filter((agent) => agent.readOnly !== true)
+        .map((agent) => agent.name),
+    ],
+    onDeny: ledger.block,
+  });
+  const customizations = loadCustomizations(options.cwd, promptNames(profile));
 
   const queryOptions: Options = {
     agents: loadTeam(customizations, profile),
@@ -221,10 +247,12 @@ export function prepareRun(options: RunOptions): {
         ...ledger.hooks.PreToolUse,
         ...safety.PreToolUse,
         ...authorship.hooks.PreToolUse,
+        ...(workflow.hooks.PreToolUse ?? []),
       ],
       PostToolUse: [
         ...ledger.hooks.PostToolUse,
         ...authorship.hooks.PostToolUse,
+        ...(workflow.hooks.PostToolUse ?? []),
       ],
       PostToolUseFailure: ledger.hooks.PostToolUseFailure,
     },
@@ -260,13 +288,14 @@ export function prepareRun(options: RunOptions): {
     queryOptions,
     ledger,
     authorship,
+    workflow,
     warnings: [...project.warnings, ...rules.warnings],
     notices: [...project.notices, ...rules.notices],
   };
 }
 
 export async function runTeam(options: RunOptions): Promise<RunSummary> {
-  const { queryOptions, ledger, authorship, warnings, notices } =
+  const { queryOptions, ledger, authorship, workflow, warnings, notices } =
     prepareRun(options);
   for (const warning of [...warnings, ...notices]) {
     (options.onWarning ?? console.warn)(warning);
@@ -297,6 +326,7 @@ export async function runTeam(options: RunOptions): Promise<RunSummary> {
     warnings: Object.freeze([...warnings]),
     notices: Object.freeze([...notices]),
     acceptanceTests: Object.freeze(authorship.files()),
+    plans: Object.freeze(workflow.files()),
   };
 }
 
