@@ -76,6 +76,8 @@ export interface JsonResultInput {
   changedFiles: readonly string[] | null;
   /** The test files qa-tester wrote: the run's acceptance contract. */
   acceptanceTests: readonly string[];
+  /** The study and plan files planner wrote; empty when absent. */
+  plans?: readonly string[];
 }
 
 /**
@@ -108,6 +110,7 @@ export interface JsonResult {
     ledger_faults: number;
     changed_files: readonly string[] | null;
     acceptance_tests: readonly string[];
+    plans: readonly string[];
     commit_message: string | null;
   };
 }
@@ -146,6 +149,7 @@ export function buildJsonResult(input: JsonResultInput): JsonResult {
       ledger_faults: input.ledgerFaults,
       changed_files: input.changedFiles,
       acceptance_tests: input.acceptanceTests,
+      plans: input.plans ?? [],
       commit_message: report.commitMessage ?? null,
     },
   };
@@ -184,6 +188,7 @@ export function buildStartupErrorResult(
       ledger_faults: 0,
       changed_files: null,
       acceptance_tests: [],
+      plans: [],
       commit_message: null,
     },
   };

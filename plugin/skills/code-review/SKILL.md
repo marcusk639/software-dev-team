@@ -17,16 +17,17 @@ Run the cheap checks that exist (type check, linter, the tests covering the chan
 
 Classify each changed file by what it actually does, not by its folder, and apply the checks for that kind of code. A change often spans several.
 
-| Kind of code         | What to check                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------ |
-| UI and components    | Every state handled (loading, empty, error), accessibility, untrusted input never rendered as HTML     |
-| State and data flow  | Mutation of shared state, cache invalidation, stale reads, ordering                                    |
-| Backend and services | Input validated at the boundary, errors propagated with context, contracts kept, idempotent retries    |
-| Data access          | Parameterized queries, transactions around multi-step writes, N+1 queries, index use, migration safety |
-| Security-sensitive   | Authorization on every path, token and session handling, secrets kept out of code and logs             |
-| Payments and money   | Amounts computed and checked on the server, idempotency, rounding and currency, refund limits          |
-| Infra and config     | Secrets, least privilege, environment differences, defaults that are unsafe in production              |
-| Tests                | Each behavior change has a test that fails without it; acceptance tests the brief names still test what their criteria require; no `.skip`, `.only` or `xit`, no assertion deleted or weakened, no snapshot rewritten to fit |
+| Kind of code         | What to check                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI and components    | Every state handled (loading, empty, error), accessibility, untrusted input never rendered as HTML                                                                                                                                |
+| State and data flow  | Mutation of shared state, cache invalidation, stale reads, ordering                                                                                                                                                               |
+| Backend and services | Input validated at the boundary, errors propagated with context, contracts kept, idempotent retries                                                                                                                               |
+| Data access          | Parameterized queries, transactions around multi-step writes, N+1 queries, index use, migration safety                                                                                                                            |
+| Security-sensitive   | Authorization on every path, token and session handling, secrets kept out of code and logs                                                                                                                                        |
+| Payments and money   | Amounts computed and checked on the server, idempotency, rounding and currency, refund limits                                                                                                                                     |
+| Infra and config     | Secrets, least privilege, environment differences, defaults that are unsafe in production                                                                                                                                         |
+| Tests                | Each behavior change has a test that fails without it; acceptance tests the brief names still test what their criteria require; no `.skip`, `.only` or `xit`, no assertion deleted or weakened, no snapshot rewritten to fit      |
+| Plan and conventions | When the brief names a chunk plan and study: the change does what the plan's steps say, touches only its files, and follows the conventions the study cites; a deviation the engineer didn't name with a reason is a HIGH finding |
 
 ## Rate every finding
 

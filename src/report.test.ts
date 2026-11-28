@@ -192,3 +192,31 @@ describe("parseManagerReport: review round 1", () => {
   });
 });
 
+describe("buildJsonResult: plans", () => {
+  it("lists the plan files planner wrote", () => {
+    const json = buildJsonResult({
+      summary: {
+        result: "1. **Outcome**: done.",
+        isError: false,
+        turns: 1,
+        durationMs: 1,
+        received: true,
+        subtype: "success",
+        permissionDenials: [],
+      },
+      exitCode: 0,
+      strict: false,
+      needsCheck: false,
+      warning: undefined,
+      profileChain: ["generic"],
+      ledger: [],
+      ledgerFaults: 0,
+      warnings: [],
+      notices: [],
+      changedFiles: [],
+      acceptanceTests: [],
+      plans: ["docs/dev-team/2026-11-28-x/study.md"],
+    });
+    assert.deepEqual(json.team.plans, ["docs/dev-team/2026-11-28-x/study.md"]);
+  });
+});

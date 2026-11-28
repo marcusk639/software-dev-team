@@ -90,7 +90,7 @@ describe("regroup profile", async () => {
   it("adds web-engineer after the team roles, with a pinned model and a turn cap", () => {
     const names = Object.keys(team);
     assert.equal(names.at(-1), "web-engineer");
-    assert.equal(names.length, 12);
+    assert.equal(names.length, 13);
     assert.equal(team["web-engineer"]!.model, "sonnet");
     assert.ok((team["web-engineer"]!.maxTurns ?? 0) > 0);
   });
@@ -431,3 +431,74 @@ describe("recovery-platform's own product-manager agent", () => {
   });
 });
 
+describe("plansDir", () => {
+  it("defaults to docs/dev-team for the generic team", () => {
+    assert.equal(genericProfile().plansDir, "docs/dev-team");
+  });
+
+  it("is regroup's own directory, inherited by nothing else", async () => {
+    const regroup = await resolveProfile({
+      selector: "regroup",
+      cwd: tmpdir(),
+    });
+    assert.equal(regroup.plansDir, "regroup/docs/superpowers/plans/dev-team");
+    const parent = await resolveProfile({
+      selector: "recovery-platform",
+      cwd: tmpdir(),
+    });
+    assert.equal(parent.plansDir, "docs/dev-team");
+  });
+
+  it("takes the most specific profile's value, normalized", () => {
+    const resolved = compose(
+      { id: "base", name: "Base", summary: "b", plansDir: "plans/base" },
+      {
+        id: "child",
+        name: "Child",
+        summary: "c",
+        extends: "base",
+        plansDir: "./plans//child/",
+      },
+    );
+    assert.equal(resolved.plansDir, "plans/child");
+  });
+
+  for (const bad of ["/abs/plans", "../outside", "plans/../../up", "", "."]) {
+    it(`rejects ${JSON.stringify(bad)}`, () => {
+      assert.throws(
+        () => compose({ id: "bad", name: "Bad", summary: "x", plansDir: bad }),
+        /plansDir/,
+      );
+    });
+  }
+});
+
+describe("plansDir and planner guards", () => {
+  for (const bad of [
+    ".git",
+    ".git/plans",
+    ".claude/agents",
+    "src",
+    "node_modules/x",
+  ]) {
+    it(`rejects ${bad}, which would hand planner part of the project's machinery or code`, () => {
+      assert.throws(
+        () => compose({ id: "bad", name: "Bad", summary: "x", plansDir: bad }),
+        /plansDir/,
+      );
+    });
+  }
+
+  it("refuses a profile that disables planner: every run studies and plans first", () => {
+    assert.throws(
+      () =>
+        compose({
+          id: "noplan",
+          name: "No plan",
+          summary: "x",
+          roles: { planner: { enabled: false } },
+        }),
+      /planner/,
+    );
+  });
+});

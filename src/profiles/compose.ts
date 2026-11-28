@@ -1,3 +1,4 @@
+import { posix } from "node:path";
 import { AGENTS } from "../agents/index.js";
 import {
   ADVISORY_MAX_TURNS,
@@ -35,6 +36,51 @@ export interface ResolvedProfile {
   members: Record<string, TeamMember>;
   /** The most specific `root` in the chain, if any profile declares one. */
   root?: ((cwd: string) => string | null) | undefined;
+  /** The most specific `plansDir`, normalized; `DEFAULT_PLANS_DIR` if none is set. */
+  plansDir: string;
+}
+
+export const DEFAULT_PLANS_DIR = "docs/dev-team";
+
+/**
+ * Top-level directories a plans directory may not sit in: planner could
+ * write there, and every other role would be locked out of them.
+ */
+const RESERVED_PLAN_ROOTS = new Set([
+  ".git",
+  ".claude",
+  ".github",
+  "node_modules",
+  "src",
+  "lib",
+]);
+
+/** The role every run starts with; a profile may specialize it but not remove it. */
+const PLANNER_ROLE = "planner";
+
+/**
+ * A plans directory must name a real subdirectory of the project root: the
+ * workflow gate confines planner to it, so an absolute path, an escape
+ * through `..` or the root itself would hand planner the whole project.
+ */
+function checkPlansDir(id: string, dir: string): string {
+  const normalized = posix
+    .normalize(dir.replaceAll("\\", "/"))
+    .replace(/\/+$/, "");
+  if (
+    dir.trim() === "" ||
+    posix.isAbsolute(normalized) ||
+    /^[A-Za-z]:/.test(normalized) ||
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../") ||
+    RESERVED_PLAN_ROOTS.has(normalized.split("/")[0]!)
+  ) {
+    throw new Error(
+      `Profile "${id}" has plansDir ${JSON.stringify(dir)}: it must be a subdirectory of the project root, relative and without "..".`,
+    );
+  }
+  return normalized;
 }
 
 /**
@@ -158,6 +204,11 @@ export function composeProfile(
   const members: Record<string, TeamMember> = {};
   for (const name of names) {
     const overlay = overlays.get(name) ?? {};
+    if (overlay.enabled === false && name === PLANNER_ROLE) {
+      throw new Error(
+        `Profile "${profile.id}" disables ${PLANNER_ROLE}, but every run starts with ${PLANNER_ROLE}'s codebase study and chunk plans, and the workflow gate refuses build work without them. Specialize ${PLANNER_ROLE} with an overlay instead.`,
+      );
+    }
     if (overlay.enabled === false) continue;
     const spec = Object.hasOwn(base, name) ? base[name] : undefined;
     if (!spec) {
@@ -191,6 +242,12 @@ export function composeProfile(
     ],
     members,
     root: chain.findLast((p) => p.root)?.root,
+    plansDir: (() => {
+      const owner = chain.findLast((p) => p.plansDir !== undefined);
+      return owner === undefined
+        ? DEFAULT_PLANS_DIR
+        : checkPlansDir(owner.id, owner.plansDir!);
+    })(),
   };
 }
 

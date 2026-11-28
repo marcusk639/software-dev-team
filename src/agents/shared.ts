@@ -2,8 +2,10 @@ import type { AgentDefinition } from "@anthropic-ai/claude-agent-sdk";
 import type { ToolName } from "../tools.js";
 
 /** An agent's definition minus its prompt text, which lives in a markdown file. */
-export interface AgentSpec
-  extends Omit<AgentDefinition, "prompt" | "model" | "maxTurns"> {
+export interface AgentSpec extends Omit<
+  AgentDefinition,
+  "prompt" | "model" | "maxTurns"
+> {
   promptFile: URL;
   /** Required: each role's tier is deliberate, and pinned against overrides. */
   model: NonNullable<AgentDefinition["model"]>;
@@ -29,6 +31,17 @@ export const IMPLEMENTER = [
   "Write",
   "Edit",
   "Bash",
+] as const satisfies readonly ToolName[];
+
+/**
+ * The planner reads the codebase and writes plans, and nothing else: no Bash,
+ * and the workflow gate confines its file writes to the profile's plansDir,
+ * so its study and plans stay a separate artifact from the code they guide.
+ */
+export const PLANNER = [
+  ...READ_ONLY,
+  "Write",
+  "Edit",
 ] as const satisfies readonly ToolName[];
 
 /**
@@ -60,6 +73,12 @@ export const advisory = () => ({
 /** The tools and turn cap of a role that writes code and runs commands. */
 export const implementer = () => ({
   tools: [...IMPLEMENTER],
+  maxTurns: IMPLEMENTER_MAX_TURNS,
+});
+
+/** The tools and turn cap of the planner: studying a codebase takes many reads. */
+export const planner = () => ({
+  tools: [...PLANNER],
   maxTurns: IMPLEMENTER_MAX_TURNS,
 });
 

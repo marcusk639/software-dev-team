@@ -11,23 +11,26 @@
   - the writers list in `src/team.test.ts`
   - the shadowing check in `src/project-agents.ts`, which rejects project agents named like a role
   - consumers' `.claude/dev-team/<role>*.md` customization files, which fail fast on an unknown name (`src/prompts.ts`)
-- **Fails:** the manager routes to a role that no longer exists, and the delegation guard denies it at run time. No test checks the prose (PR #1). The `role-names` fact lists the prompts that still name a removed role.
+  - the name `planner`, which three places spell on their own: `PLANNER` in `src/workflow-gate.ts`, `PLANNER_ROLE` in `src/profiles/compose.ts` (a profile may not disable it), and the planner steps of the manager's `<workflow>`
+- **Fails:** the manager routes to a role that no longer exists, and the delegation guard denies it at run time. Renaming planner in one place only turns the workflow gate's G2 and G3 checks against the wrong role, or lets a profile drop it. No test checks the prose (PR #1). The `role-names` fact lists the prompts that still name a removed role.
 
 ## prompt-sections
 
 - **Source:** the `<section>` tags in each `prompt.md`. `promptSections` in `src/prompts.ts` reads them.
 - **Other sides:**
   - consumers' `<name>.<section>.md` overrides, which are rejected when the section doesn't exist (`customizeBody` in `src/prompts.ts`)
-  - the required sections asserted in `src/team.test.ts` ("prompt structure")
+  - the required sections asserted in `src/team.test.ts` ("prompt structure", "planner")
+  - `<study_and_plan>` in `src/agents/team/prompt.md` and planner's `<study>`, `<planning>` and chunk-plan headings, pinned in `src/workflow-prompts.test.ts` and `src/team.test.ts`. The headings are also the template the manager and code-reviewer check plans against.
 - **Fails:** renaming or removing a section breaks every override of it. The `prompt-sections` fact marks these.
 
 ## placeholders
 
-- **Source:** `{{roster}}` in `src/orchestrator/prompt.md`.
+- **Source:** `{{roster}}` and `{{plans_dir}}` in `src/orchestrator/prompt.md`. `{{plans_dir}}` is filled from the composed profile's `plansDir` (`ProjectProfile.plansDir` in `src/profiles/types.ts`, its default `DEFAULT_PLANS_DIR` and `checkPlansDir` in `src/profiles/compose.ts`).
 - **Other sides:**
-  - `loadOrchestratorPrompt` in `src/orchestrator/index.ts`, which requires the roster and fills it in section overrides only
+  - `loadOrchestratorPrompt` in `src/orchestrator/index.ts`, which requires the roster and fills both placeholders in section overrides
+  - `createWorkflowGate` in `src/workflow-gate.ts`, which confines planner to the same `plansDir` the prompt names, and whose refusal messages name its run-folder layout (`<run>/study.md`, `<run>/chunks/NN-<name>.md`)
   - the strict `renderPrompt` in `src/prompts.ts`, which rejects unknown, malformed and prototype-key placeholders
-- **Fails:** a new placeholder with no value, or a dropped roster, throws at run start.
+- **Fails:** a new placeholder with no value, or a dropped roster, throws at run start. A prompt and gate that disagree on `plansDir` or the folder layout send the manager to write plans the gate then refuses.
 
 ## plugin-skills
 
@@ -46,8 +49,10 @@
   - `READ_TOOLS` and `FOREGROUND_ONLY` in `src/permissions.ts`
   - `READ_ONLY`, `IMPLEMENTER` and `REVIEWER` in `src/agents/shared.ts`
   - `NEEDS_SPECIFIER` in `src/allowlist.ts`
+  - `PLANNER` in `src/agents/shared.ts`, and the build-role test in `prepareRun` (`src/orchestrator/index.ts`): any member whose tools include a `WRITE_TOOLS` name, or that has no tools, is gated by `src/workflow-gate.ts`
+  - `READ_ONLY_TOOLS` in `src/project-agents.ts`, which decides whether a project agent is read-only
   - the SDK's own tool names, which are external
-- **Fails:** a tool that writes, reads or delegates but is missing from the right list escapes the rule meant for it. The `satisfies` checks cover only names already in the union. The `tool-lists` fact lists the changes.
+- **Fails:** a tool that writes, reads or delegates but is missing from the right list escapes the rule meant for it. A new file-writing tool missing from `WRITE_TOOLS` makes the role that has it skip the workflow gate; one added to `READ_ONLY_TOOLS` makes a project agent that has it skip it too. The `satisfies` checks cover only names already in the union. The `tool-lists` fact lists the changes.
 
 ## ledger-text
 
@@ -91,6 +96,7 @@
   - the dispatch and exit codes in `src/index.ts`
   - `RunOptions` in `src/orchestrator/index.ts`
   - `STRICT_EXIT` and `runOutcome` in `src/outcome.ts`
+  - the JSON result in `src/report.ts` (`team.acceptance_tests`, `team.plans`), its key list pinned in `src/cli-json.test.ts`, and the contract table in `docs/deployment.md` §6
   - the `--allow` examples in both prompts' `<safety>` sections
   - the pins in `src/cli.test.ts`
 - **Fails:** help or prompt text describes a flag, a default or an exit code the code doesn't implement.

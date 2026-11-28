@@ -6,6 +6,7 @@ import { agent as databaseSpecialist } from "./database-specialist/index.js";
 import { agent as frontendEngineer } from "./frontend-engineer/index.js";
 import { agent as mobileDeveloper } from "./mobile-developer/index.js";
 import { agent as monetizationExpert } from "./monetization-expert/index.js";
+import { agent as planner } from "./planner/index.js";
 import { agent as productManager } from "./product-manager/index.js";
 import { agent as qaTester } from "./qa-tester/index.js";
 import { agent as uxDesigner } from "./ux-designer/index.js";
@@ -17,6 +18,7 @@ import type { AgentSpec } from "./shared.js";
  * these (see profiles/).
  */
 export const AGENTS = {
+  planner,
   "product-manager": productManager,
   architect,
   "ux-designer": uxDesigner,

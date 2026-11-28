@@ -206,11 +206,18 @@ async function main(): Promise<number> {
   });
 
   if (summary.ledgerText) {
-    say(`\n${DIM}What actually ran in this run:\n${summary.ledgerText}${RESET}`);
+    say(
+      `\n${DIM}What actually ran in this run:\n${summary.ledgerText}${RESET}`,
+    );
   }
   if (summary.acceptanceTests.length > 0) {
     say(
       `\n${DIM}Acceptance tests qa-tester wrote (no other role could edit them with file tools):\n${summary.acceptanceTests.map((t) => `- ${t}`).join("\n")}${RESET}`,
+    );
+  }
+  if (summary.plans.length > 0) {
+    say(
+      `\n${DIM}Plans the planner wrote (no other role could edit them with file tools):\n${summary.plans.map((p) => `- ${p}`).join("\n")}${RESET}`,
     );
   }
   // Repeated here, next to the ledger, so they are not lost in the scrollback.
@@ -247,6 +254,7 @@ async function main(): Promise<number> {
           notices: summary.notices,
           changedFiles: changedFiles(cli.cwd),
           acceptanceTests: summary.acceptanceTests,
+          plans: summary.plans,
         }),
       ),
     );

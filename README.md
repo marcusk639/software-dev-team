@@ -1,8 +1,9 @@
 # software-dev-team
 
-An autonomous software development team built on the Claude Agent SDK. An Engineering Manager agent decomposes a task and delegates it to specialists: product manager, architect, UX designer, backend, frontend and mobile engineers, database specialist, QA, code reviewer, monetization and strategy.
+An autonomous software development team built on the Claude Agent SDK. An Engineering Manager agent decomposes a task and delegates it to specialists: a planner that studies the codebase and writes the work up in chunks, product manager, architect, UX designer, backend, frontend and mobile engineers, database specialist, QA, code reviewer, monetization and strategy.
 
 - **Test-first.** qa-tester turns the acceptance criteria into failing tests before an engineer starts, and only qa-tester can edit those tests with file tools.
+- **Studied and planned first.** planner reads the repository's rules, conventions and commands, then writes a plan in chunks, each with its own implementation plan. A harness gate refuses build work until both are on disk, and no other role can rewrite a plan with its file tools.
 - **Evidence over assurance.** A harness ledger records every command and file change. The manager holds each result to it (a test seen failing, then passing) before reporting it done.
 - **Safe by construction.** A safety hook screens every tool call in every mode. Deploys, pushes, reading secrets and file-tool writes outside the project are blocked whatever the allow rules say. The rules are best-effort pattern matching, so the container is the real boundary; [docs/security.md](docs/security.md) lists the known gaps.
 - **Configured per project.** A profile turns the stack-neutral team into specialists who know a project's technologies, conventions, commands and invariants.

@@ -187,3 +187,78 @@ describe("project agents the profile knows share a team role's name", () => {
   });
 });
 
+describe("loadProjectAgents: whether an agent can write files", () => {
+  const agentWith = (tools: string | undefined) => {
+    const { cwd, dir } = project();
+    writeFileSync(
+      join(dir, "a.md"),
+      `---\nname: helper\n${tools === undefined ? "" : `${tools}\n`}description: d\n---\nbody\n`,
+    );
+    return loadProjectAgents(cwd).agents[0];
+  };
+
+  it("marks an agent whose tools include no file-writing tool as read-only", () => {
+    assert.deepEqual(agentWith("tools: Read, Grep, Glob, Bash"), {
+      name: "helper",
+      readOnly: true,
+    });
+    assert.deepEqual(agentWith("tools: [Read, Grep]"), {
+      name: "helper",
+      readOnly: true,
+    });
+    assert.deepEqual(agentWith("tools:\n  - Read\n  - WebFetch"), {
+      name: "helper",
+      readOnly: true,
+    });
+  });
+
+  it("treats an agent that lists a write tool, or no tools at all, as able to write", () => {
+    assert.deepEqual(agentWith("tools: Read, Edit"), { name: "helper" });
+    assert.deepEqual(agentWith("tools:\n  - Read\n  - Write"), {
+      name: "helper",
+    });
+    assert.deepEqual(agentWith("tools: Read, MultiEdit"), { name: "helper" });
+    assert.deepEqual(agentWith(undefined), { name: "helper" });
+    assert.deepEqual(agentWith("tools: '*'"), { name: "helper" });
+  });
+});
+
+describe("loadProjectAgents: read-only only when the tools list is unambiguous", () => {
+  const agentWith = (tools: string) => {
+    const { cwd, dir } = project();
+    writeFileSync(
+      join(dir, "a.md"),
+      `---\nname: helper\n${tools}\ndescription: d\n---\nbody\n`,
+    );
+    return loadProjectAgents(cwd).agents[0];
+  };
+
+  it("treats any tools value it can't read for certain as able to write", () => {
+    for (const tools of [
+      "tools: Read,\n  Write",
+      "tools: [Read,\n  Write]",
+      "tools:\n  - Read\n  # c\n  - Write",
+      "tools:\n  - Read\n\n  - Write",
+      'tools: "\\x57rite"',
+      "tools: Read\ntools: Write",
+      "tools: Read, SomethingNew",
+    ]) {
+      assert.deepEqual(
+        agentWith(tools),
+        { name: "helper" },
+        JSON.stringify(tools),
+      );
+    }
+  });
+
+  it("still reads a plain list of read-only tools, with a trailing comment", () => {
+    assert.deepEqual(agentWith("tools: Read, Grep # Edit later"), {
+      name: "helper",
+      readOnly: true,
+    });
+    assert.deepEqual(agentWith("tools: ['Read', \"Grep\"]"), {
+      name: "helper",
+      readOnly: true,
+    });
+  });
+});

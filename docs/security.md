@@ -8,14 +8,14 @@ This page lists what protects a run and every known way around it, so a deployme
 
 The team reads the target repository, its issues and the task text, and any of that can carry instructions (prompt injection). So assume an agent will try anything its tools allow, and judge each layer by what it stops, not by what the prompts ask:
 
-| Layer                    | Stops                                                                                                                                                                                                                                                                                                                                                    | Where                                                |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Safety hook (PreToolUse) | Destructive commands, deploys, pushes and PR changes, commands that print secrets or the environment, file-tool writes outside the project or to protected paths. Reads outside the project with Read, Grep and Glob need approval, which an unattended run never gets. Runs in every permission mode, in subagents too, and no allow rule overrides it. | `src/permissions.ts`, `src/permissions/*`            |
-| Permission rules         | Under `--yes`, any tool call that neither `acceptEdits` nor an allow rule approves is refused. This is the guard for everything the hook only screens by text (most Bash).                                                                                                                                                                               | `src/allowlist.ts`, profile `allow` lists, `--allow` |
-| Role guards              | The manager can only delegate; specialists can't delegate; only qa-tester can edit the acceptance tests it wrote (file tools).                                                                                                                                                                                                                           | `src/permissions.ts`, `src/test-authorship.ts`       |
-| The container            | No credentials but the model key, no network beyond the API, read-only root, all capabilities dropped, non-root user, only `/workspace` mounted. This is the boundary for code the team writes and then runs.                                                                                                                                            | `Dockerfile`, [deployment.md §2–5](deployment.md)    |
-| The publish step         | Runs outside the run, with no model; commits and pushes only a `done` run, to a review branch, never forced, never secret files; hooks run without the token.                                                                                                                                                                                            | `src/publish.ts`, [deployment.md §6](deployment.md)  |
-| Human review             | A person reads `changed_files` before merging, including any `package.json`, test config or workflow change.                                                                                                                                                                                                                                             | your process                                         |
+| Layer                    | Stops                                                                                                                                                                                                                                                                                                                                                    | Where                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Safety hook (PreToolUse) | Destructive commands, deploys, pushes and PR changes, commands that print secrets or the environment, file-tool writes outside the project or to protected paths. Reads outside the project with Read, Grep and Glob need approval, which an unattended run never gets. Runs in every permission mode, in subagents too, and no allow rule overrides it. | `src/permissions.ts`, `src/permissions/*`                              |
+| Permission rules         | Under `--yes`, any tool call that neither `acceptEdits` nor an allow rule approves is refused. This is the guard for everything the hook only screens by text (most Bash).                                                                                                                                                                               | `src/allowlist.ts`, profile `allow` lists, `--allow`                   |
+| Role guards              | The manager can only delegate; specialists can't delegate; only qa-tester can edit the acceptance tests it wrote (file tools); planner writes only under the plans directory, and no other role can change a plan (file tools); a build role's delegation needs a chunk plan on disk.                                                                    | `src/permissions.ts`, `src/test-authorship.ts`, `src/workflow-gate.ts` |
+| The container            | No credentials but the model key, no network beyond the API, read-only root, all capabilities dropped, non-root user, only `/workspace` mounted. This is the boundary for code the team writes and then runs.                                                                                                                                            | `Dockerfile`, [deployment.md §2–5](deployment.md)                      |
+| The publish step         | Runs outside the run, with no model; commits and pushes only a `done` run, to a review branch, never forced, never secret files; hooks run without the token.                                                                                                                                                                                            | `src/publish.ts`, [deployment.md §6](deployment.md)                    |
+| Human review             | A person reads `changed_files` before merging, including any `package.json`, test config or workflow change.                                                                                                                                                                                                                                             | your process                                                           |
 
 The shell rules match command text. They are a second line, not a sandbox: anything an allow rule approves, and anything a team-written script does once an approved command runs it, is bounded only by the container.
 
@@ -37,6 +37,8 @@ Status: **fixed** (closed, with its test), **mitigated** (narrowed, residual ris
 | S10 | Shell rules are pattern-based and have been bypassed before                           | Medium   | mitigated              |
 | S11 | Harness behaviour rests on SDK details verified against one version                   | Low      | verified for 0.3.283   |
 | S12 | GitHub workflows run with secrets on comments and PRs                                 | Low      | mitigated              |
+| S13 | The plan lock and planner's confinement cover file tools only, for one process        | Low      | accepted               |
+| S14 | The workflow gate checks that a chunk plan exists, not who wrote it or what it says   | Low      | accepted               |
 
 ### S1. Pre-approved `git diff` read any file outside the project (fixed)
 
@@ -157,6 +159,28 @@ It refused every other case the script tries:
 `claude.yml` runs Claude with the repository's model token when an owner, member or collaborator writes `@claude`. It skips PRs from forks (including deleted forks) and agent-authored branches (`hco/*`, `e2e-fix/*`), installs with `--ignore-scripts`, pins every action by SHA, and pre-approves only this repo's test and typecheck commands for Bash. `pr-review.yml` runs on same-repo PRs to `main` only.
 
 Security-relevant review findings go to private draft advisories under the Security tab, never into PR comments. That needs both `PR_REVIEW_ID_KEY` and `SECURITY_ADVISORY_TOKEN`; without them the reviewer drops security findings, which is how S1 was first lost.
+
+### S13. The plan lock and planner's confinement cover file tools only, for one process (accepted)
+
+`src/workflow-gate.ts` confines planner's file-tool writes to the plans directory (G2) and refuses every other role's file-tool writes inside it (G3). planner has no Bash, so its confinement holds for the file tools it has. The other roles have Bash, and a shell write (`sed -i`, a redirect) to a plan isn't tracked by path, as with the test lock ([S7](#s7-the-acceptance-test-lock-covers-file-tools-and-test-named-files-only-accepted)). The lock's ownership is in-process, so a resumed run doesn't carry it over, although the gate still sees the plans on disk.
+
+**So:** an engineer's shell command can change a plan after planner wrote it. No shell rule refuses writes to the plans directory today. The defences are review: code-reviewer checks each change against the chunk plan it was briefed with, and the operator reviews the plan folder in `changed_files` before publishing.
+
+### S14. The workflow gate checks that a chunk plan exists, not who wrote it or what it says (accepted)
+
+G1 lets a build role's delegation through when its brief names an existing `<plansDir>/<run>/chunks/<file>.md` and the run folder holds a `study.md`. It checks those files, not their authorship or content. Any role with Bash can create them, and the manager can name a plan that planner didn't write.
+
+It also checks that a plan is named, not that it is the right one: a brief that names an old run's chunk, or names the plan only to say "ignore it", gets through. And a role with Bash but no file-writing tool is not a build role (code-reviewer, or a project agent limited to `Read, Bash`), so the gate never asks it for a plan, though its shell can write.
+
+**So:** the gate enforces the shape of the workflow (no build work without a study and a plan on disk), not the quality or relevance of the plan. Quality rests on planner's prompt, the manager's routing and the review of each change against its plan. A profile can't turn the gate off: composing a profile that disables planner throws.
+
+**What the gate does hold** (review 2026-11-28, each with a test in `src/workflow-gate.test.ts`):
+
+- Paths resolve through symlinks and to the case the filesystem stores (`realpathSync.native`), so `DOCS/` on macOS is `docs/`.
+- Every path field of a write tool is checked (`file_path` and `notebook_path` together).
+- A plans directory that resolves to the project root or outside it is refused at startup. `plansDir` may not sit in `.git`, `.claude`, `.github`, `node_modules`, `src` or `lib`.
+- A project agent counts as read-only only when its `tools` value is a single unambiguous list of known read-only tools; any other form is a build role.
+- A hook error denies the call.
 
 ## 3. Checklist for a change to the safety layer or an allow rule
 

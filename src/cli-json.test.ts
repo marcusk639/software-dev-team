@@ -49,7 +49,7 @@ describe("--output json from the real CLI", () => {
       // The same shape as a finished run's, so a typed reader needs no special case.
       assert.deepEqual(Object.keys(json.team).sort(), [
         "acceptance_tests", "changed_files", "commit_message", "exit_code", "ledger",
-        "ledger_faults", "needs_check", "notices", "outcome", "profile", "question",
+        "ledger_faults", "needs_check", "notices", "outcome", "plans", "profile", "question",
         "strict", "warning", "warnings",
       ]);
       assert.equal(json.team.outcome, "unknown");
